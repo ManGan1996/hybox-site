@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<!-- This site is hosted on Netlify. Anyone can build and deploy a site
+     like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=359408ac-7121-419e-9f2d-f07ef63c7aa7
+     Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HYBOX · 把弹幕带回大屏 — 开源弹幕影视播放器</title>
+<meta name="description" content="HYBOX 是一款开源影视播放器：原生弹幕、Anime4K 实时超分、DLNA 投屏、多音轨与在线字幕，一个克制的黑盒子装下整场电影。" />
+<meta name="theme-color" content="#060607" />
+<meta property="og:title" content="HYBOX · 把弹幕带回大屏" />
+<meta property="og:description" content="开源弹幕影视播放器 · v2.8.6 · Android" />
+<meta property="og:type" content="website" />
+<link rel="icon" href="assets/icon_round.png" />
+<link rel="apple-touch-icon" href="assets/icon_round.png" />
+<link rel="preload" href="assets/fonts/noto-serif-sc-900.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="assets/fonts/noto-sans-sc-400.woff2" as="font" type="font/woff2" crossorigin />
+<style>
+  /* 字体子集自托管：仅收录本站实际用到的 583 个字符，合计约 440 KB，不依赖境外 CDN */
+  @font-face{font-family:'Noto Serif SC';font-style:normal;font-weight:700;font-display:swap;src:url('assets/fonts/noto-serif-sc-700.woff2') format('woff2')}
+  @font-face{font-family:'Noto Serif SC';font-style:normal;font-weight:900;font-display:swap;src:url('assets/fonts/noto-serif-sc-900.woff2') format('woff2')}
+  @font-face{font-family:'Noto Sans SC';font-style:normal;font-weight:400;font-display:swap;src:url('assets/fonts/noto-sans-sc-400.woff2') format('woff2')}
+  @font-face{font-family:'Noto Sans SC';font-style:normal;font-weight:500;font-display:swap;src:url('assets/fonts/noto-sans-sc-500.woff2') format('woff2')}
+  @font-face{font-family:'Noto Sans SC';font-style:normal;font-weight:700;font-display:swap;src:url('assets/fonts/noto-sans-sc-700.woff2') format('woff2')}
+  @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:400;font-display:swap;src:url('assets/fonts/ibm-plex-mono-400.woff2') format('woff2')}
+  @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:500;font-display:swap;src:url('assets/fonts/ibm-plex-mono-500.woff2') format('woff2')}
+</style>
+<style>
+/* ============ TOKENS ============ */
+:root{
+  --ink:#060607;
+  --ink-2:#0a0a0c;
+  --panel:#0c0c0f;
+  --panel-2:#111115;
+  --line:rgba(255,255,255,.09);
+  --line-2:rgba(255,255,255,.16);
+  --fg:#f3f1ec;
+  --muted:#8b8b92;
+  --muted-2:#5f5f67;
+  --accent:#b6f1bb;
+  --accent-soft:rgba(182,241,187,.12);
+  --dm1:#ff5c7a; --dm2:#5ac8ff; --dm3:#ffd166; --dm4:#a99bff; --dm5:#4de3a2;
+  --serif:"Noto Serif SC","Songti SC","STSong","SimSun",serif;
+  --sans:"Noto Sans SC","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+  --maxw:1180px;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+
+/* ============ RESET ============ */
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+html,body{margin:0;padding:0}
+body{
+  background:
+    radial-gradient(1100px 560px at 82% -8%, rgba(182,241,187,.10), transparent 62%),
+    radial-gradient(900px 520px at 4% 4%, rgba(90,120,255,.07), transparent 58%),
+    var(--ink);
+  color:var(--fg);
+  font-family:var(--sans);
+  font-weight:400;
+  line-height:1.7;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+img,svg{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+::selection{background:var(--accent);color:#08130c}
+
+/* film grain */
+body::after{
+  content:"";position:fixed;inset:0;z-index:9998;pointer-events:none;opacity:.05;
+  mix-blend-mode:soft-light;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+}
+
+.wrap{width:min(100% - 48px, var(--maxw));margin-inline:auto}
+.skip{position:absolute;left:-9999px;top:0;background:#fff;color:#000;padding:10px 16px;z-index:10000;border-radius:0 0 8px 0}
+.skip:focus{left:0}
+
+/* ============ NAV ============ */
+.nav{
+  position:fixed;top:0;left:0;right:0;z-index:900;
+  display:flex;align-items:center;justify-content:space-between;gap:24px;
+  height:66px;padding:0 clamp(16px,4vw,40px);
+  border-bottom:1px solid transparent;
+  transition:background .4s var(--ease),border-color .4s var(--ease),backdrop-filter .4s;
+}
+.nav.scrolled{background:rgba(6,6,7,.72);backdrop-filter:blur(16px) saturate(140%);border-bottom-color:var(--line)}
+.brand{display:flex;align-items:center;gap:11px;flex-shrink:0}
+.brand .mark{width:30px;height:30px;border-radius:8px;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--line-2)}
+.brand .mark img{width:100%;height:100%;object-fit:cover}
+.brand .name{font-family:var(--mono);font-weight:500;font-size:15px;letter-spacing:.16em}
+.brand .ver{font-family:var(--mono);font-size:10px;color:var(--muted);border:1px solid var(--line);padding:2px 6px;border-radius:4px;letter-spacing:.06em}
+
+.nav-links{display:flex;align-items:center;gap:30px}
+.nav-links a{
+  font-family:var(--mono);font-size:11.5px;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--muted);position:relative;padding:6px 0;transition:color .3s;
+}
+.nav-links a::after{content:"";position:absolute;left:0;bottom:0;width:0;height:1px;background:var(--fg);transition:width .35s var(--ease)}
+.nav-links a:hover{color:var(--fg)}
+.nav-links a:hover::after{width:100%}
+
+.nav-right{display:flex;align-items:center;gap:12px}
+.nav-toggle{display:none;width:40px;height:40px;border:1px solid var(--line);border-radius:9px;align-items:center;justify-content:center}
+.nav-toggle span{display:block;width:16px;height:1.5px;background:var(--fg);position:relative}
+.nav-toggle span::before,.nav-toggle span::after{content:"";position:absolute;left:0;width:16px;height:1.5px;background:var(--fg);transition:transform .3s}
+.nav-toggle span::before{top:-5px}.nav-toggle span::after{top:5px}
+
+.mobile-menu{
+  position:fixed;top:66px;left:0;right:0;z-index:899;
+  background:rgba(8,8,10,.97);backdrop-filter:blur(18px);
+  border-bottom:1px solid var(--line);
+  padding:10px 24px 22px;display:none;flex-direction:column;gap:2px;
+}
+.mobile-menu.open{display:flex}
+.mobile-menu a{padding:14px 0;border-bottom:1px solid var(--line);font-size:15px;color:var(--fg)}
+.mobile-menu .btn{margin-top:16px;justify-content:center}
+
+/* ============ BUTTONS ============ */
+.btn{
+  display:inline-flex;align-items:center;gap:10px;
+  padding:14px 24px;border-radius:999px;
+  font-size:14px;font-weight:500;letter-spacing:.01em;
+  transition:transform .35s var(--ease),background .3s,border-color .3s,box-shadow .35s;
+  will-change:transform;
+}
+.btn svg{width:15px;height:15px;flex-shrink:0}
+.btn-primary{background:var(--fg);color:#08080a;box-shadow:0 10px 34px -14px rgba(255,255,255,.5)}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 18px 44px -14px rgba(255,255,255,.55)}
+.btn-ghost{border:1px solid var(--line-2);color:var(--fg)}
+.btn-ghost:hover{border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.03);transform:translateY(-2px)}
+.btn-sm{padding:10px 18px;font-size:12.5px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+
+/* ============ HERO ============ */
+.hero{position:relative;padding:clamp(104px,14vh,150px) 0 clamp(56px,8vw,90px);overflow:hidden}
+.hero::before{
+  content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background-image:
+    linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);
+  background-size:78px 78px;
+  -webkit-mask-image:radial-gradient(circle at 62% 26%,#000 0%,transparent 68%);
+  mask-image:radial-gradient(circle at 62% 26%,#000 0%,transparent 68%);
+}
+.hero-grid{
+  position:relative;z-index:1;
+  display:grid;grid-template-columns:1.06fr .94fr;gap:clamp(32px,5vw,72px);
+  align-items:center;
+}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:10px;
+  font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:26px;
+}
+.eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent);animation:pulse 2.6s ease-in-out infinite}
+.eyebrow .sep{width:26px;height:1px;background:var(--line-2)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+h1.hero-title{
+  font-family:var(--serif);font-weight:900;
+  font-size:clamp(42px,7.1vw,94px);
+  line-height:1.02;letter-spacing:-.025em;margin:0 0 26px;
+}
+h1.hero-title .l2{display:block}
+h1.hero-title em{
+  font-style:normal;position:relative;white-space:nowrap;
+}
+h1.hero-title em::after{
+  content:"";position:absolute;left:2%;right:2%;bottom:.04em;height:.09em;
+  background:linear-gradient(90deg,var(--accent),rgba(182,241,187,0));
+  transform:scaleX(0);transform-origin:left;
+  animation:swipe 1.1s var(--ease) .95s forwards;
+}
+@keyframes swipe{to{transform:scaleX(1)}}
+
+.hero-sub{font-size:clamp(15px,1.35vw,17px);color:var(--muted);max-width:47ch;line-height:1.85;margin:0 0 34px}
+.hero-sub b{color:var(--fg);font-weight:500}
+.hero-cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.hero-meta{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:34px;font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.hero-meta span{display:inline-flex;align-items:center;gap:7px}
+.hero-meta i{width:4px;height:4px;border-radius:50%;background:var(--muted-2)}
+
+/* load-in stagger */
+.rise{animation:rise .9s var(--ease) both;animation-delay:var(--d,0s)}
+@keyframes rise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+
+/* ============ DEVICE MOCK ============ */
+.stage{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;min-height:min(640px,74vh)}
+.stage::before{
+  content:"";position:absolute;width:76%;aspect-ratio:1;border-radius:50%;
+  background:radial-gradient(circle,rgba(90,120,255,.20),rgba(182,241,187,.10) 45%,transparent 70%);
+  filter:blur(50px);z-index:0;
+}
+.device{
+  position:relative;z-index:2;
+  width:min(316px,80vw);aspect-ratio:9/19.3;
+  border-radius:46px;padding:9px;
+  background:linear-gradient(155deg,#1b1b21,#08080a 38%,#0d0d10);
+  box-shadow:
+    0 50px 130px -34px rgba(0,0,0,.95),
+    0 0 0 1px rgba(255,255,255,.09),
+    inset 0 0 0 1px rgba(255,255,255,.05);
+  transform:rotateY(-7deg) rotateX(3deg);
+  transition:transform 1s var(--ease);
+}
+.device:hover{transform:rotateY(0) rotateX(0)}
+.screen{position:relative;height:100%;border-radius:38px;overflow:hidden;background:#000;isolation:isolate}
+
+.notch{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:74px;height:17px;background:#000;border-radius:10px;z-index:30}
+
+/* screen — mirrors the real HYBOX player layout */
+.screen{display:flex;flex-direction:column}
+
+.video{position:relative;flex:0 0 auto;aspect-ratio:16/9;overflow:hidden;
+  background:radial-gradient(130% 92% at 74% 4%, #2b4b64 0%, #17293b 36%, #0a121b 70%, #04070b 100%)}
+.video::before{content:"";position:absolute;left:62%;top:26%;width:56px;height:56px;border-radius:50%;
+  background:radial-gradient(circle at 42% 40%,#f7f4e8,#cfc8b2 56%,rgba(207,200,178,.10) 76%,transparent 78%);
+  filter:blur(.4px);opacity:.8}
+.video::after{content:"";position:absolute;left:-6%;right:-6%;bottom:-8%;height:56%;
+  background:linear-gradient(180deg,rgba(4,7,11,.15),#04070b 76%);
+  clip-path:polygon(0 68%,15% 50%,29% 61%,43% 41%,57% 59%,71% 45%,85% 59%,100% 47%,100% 100%,0 100%)}
+
+.v-top{position:absolute;inset:0 0 auto;z-index:22;display:flex;align-items:center;justify-content:space-between;
+  padding:26px 13px 12px;background:linear-gradient(180deg,rgba(0,0,0,.55),transparent)}
+.v-top svg{width:15px;height:15px;opacity:.95}
+.v-top .r{display:flex;gap:12px}
+
+/* info block */
+.info{padding:11px 14px 0;background:#000}
+.i-line{display:flex;align-items:center;gap:8px}
+.ep-badge{display:grid;place-items:center;min-width:25px;height:21px;padding:0 7px;border-radius:6px;
+  background:#1a512a;color:#b6f1bb;font-size:10.5px;font-weight:700;line-height:1}
+.i-title{font-family:var(--sans);font-weight:700;font-size:13px;color:#fff;letter-spacing:.01em}
+.i-right{margin-left:auto;font-family:var(--sans);font-size:9.5px;color:#8fca9b;white-space:nowrap}
+.i-sub{margin-top:7px;font-size:9.5px;color:rgba(255,255,255,.40);letter-spacing:.02em}
+
+/* progress */
+.prog{padding:13px 14px 0;background:#000}
+.pbar{height:3px;border-radius:2px;background:rgba(255,255,255,.15);position:relative}
+.pbar i{display:block;height:100%;width:33%;background:#b6f1bb;border-radius:2px;position:relative}
+.pbar i::after{content:"";position:absolute;right:-3.5px;top:50%;transform:translateY(-50%);
+  width:8px;height:8px;border-radius:50%;background:#b6f1bb}
+.times{display:flex;justify-content:space-between;font-family:var(--sans);font-size:9px;
+  color:rgba(255,255,255,.45);margin-top:6px;letter-spacing:.04em}
+
+/* controls */
+.ctrls{display:flex;align-items:center;gap:15px;padding:11px 14px 0;background:#000;color:#e9e9e9}
+.ctrls svg{width:15px;height:15px;opacity:.88}
+.ctrls .play{width:30px;height:30px;border-radius:50%;background:#b6f1bb;color:#08130c;
+  display:grid;place-items:center;flex-shrink:0}
+.ctrls .play svg{width:13px;height:13px;margin-left:1px;opacity:1}
+.ctrls .grow{flex:1}
+.ctrls .rate{font-family:var(--sans);font-size:9.5px;font-weight:600;color:#b6f1bb;
+  border:1px solid rgba(182,241,187,.32);border-radius:5px;padding:2px 5px;line-height:1.2}
+.ctrls .on{color:#b6f1bb}
+
+/* episode grid */
+.eps{padding:15px 14px 0;background:#000;flex:1;min-height:0;overflow:hidden}
+.eps-h{display:flex;align-items:baseline;justify-content:space-between}
+.eps-h b{font-size:11.5px;color:#fff;font-weight:700}
+.eps-h span{font-size:9.5px;color:rgba(255,255,255,.35)}
+.eps-g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:9px}
+.eps-g span{display:grid;place-items:center;height:28px;border-radius:7px;
+  background:#121316;color:rgba(255,255,255,.70);font-size:10px;font-weight:600}
+.eps-g span.cur{background:#1a512a;color:#b6f1bb}
+.lines{display:flex;align-items:center;gap:6px;padding:14px 14px 0;background:#000}
+.lines .lb{font-size:9.5px;color:rgba(255,255,255,.34);margin-right:2px}
+.lines b{font-size:9.5px;font-weight:600;padding:3px 8px;border-radius:6px;
+  background:#121316;color:rgba(255,255,255,.62)}
+.lines b.cur{background:#1a512a;color:#b6f1bb}
+.desc{padding:14px 14px 0;background:#000;font-size:9.5px;line-height:1.75;color:rgba(255,255,255,.38);
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+
+/* figure caption */
+.figcap{
+  position:relative;z-index:3;text-align:center;margin-top:2px;
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.2em;
+  color:var(--muted-2);text-transform:uppercase;
+}
+
+/* ============ MARQUEE ============ */
+.marquee{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:16px 0;overflow:hidden;background:rgba(255,255,255,.012)}
+.marquee-track{display:flex;gap:0;width:max-content;animation:scroll 34s linear infinite}
+.marquee:hover .marquee-track{animation-play-state:paused}
+.marquee-track span{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);padding:0 26px;display:inline-flex;align-items:center;gap:26px;white-space:nowrap}
+.marquee-track span::after{content:"";width:4px;height:4px;border-radius:50%;background:var(--accent);opacity:.65}
+@keyframes scroll{to{transform:translateX(-50%)}}
+
+/* ============ SECTION SHELL ============ */
+section{position:relative}
+.sec{padding:clamp(68px,10vw,128px) 0}
+.sec-head{display:grid;grid-template-columns:auto 1fr;gap:clamp(18px,3vw,44px);align-items:start;margin-bottom:clamp(34px,5vw,58px)}
+.sec-num{font-family:var(--mono);font-size:12px;letter-spacing:.14em;color:var(--accent);padding-top:.7em;white-space:nowrap}
+.sec-head h2{
+  font-family:var(--serif);font-weight:700;
+  font-size:clamp(29px,4.1vw,52px);line-height:1.16;letter-spacing:-.02em;margin:0;
+}
+.sec-head h2 .thin{color:#6e6e76;font-weight:600}
+.sec-head p{margin:16px 0 0;color:var(--muted);max-width:58ch;font-size:15px;line-height:1.85}
+
+/* ============ FEATURES (bento) ============ */
+.bento{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
+.card{
+  grid-column:span 3;position:relative;overflow:hidden;
+  padding:clamp(22px,2.5vw,32px);
+  border:1px solid var(--line);border-radius:18px;
+  background:linear-gradient(175deg,rgba(255,255,255,.038),rgba(255,255,255,.010));
+  transition:transform .5s var(--ease),border-color .5s,background .5s;
+  min-height:196px;
+}
+.card:hover{transform:translateY(-4px);border-color:var(--line-2);background:linear-gradient(175deg,rgba(255,255,255,.06),rgba(255,255,255,.014))}
+.card::after{content:"";position:absolute;top:-40%;right:-30%;width:70%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(182,241,187,.16),transparent 66%);opacity:0;transition:opacity .6s;pointer-events:none}
+.card:hover::after{opacity:1}
+.card.lg{grid-column:span 4}
+.card.sm{grid-column:span 2}
+.card.third{grid-column:span 2}
+.card .idx{position:absolute;top:18px;right:20px;font-family:var(--mono);font-size:10px;color:var(--muted-2);letter-spacing:.1em}
+.card .ic{width:26px;height:26px;color:var(--fg);opacity:.92;margin-bottom:clamp(18px,2.4vw,30px)}
+.card .ic svg{width:100%;height:100%;stroke:currentColor;fill:none;stroke-width:1.4}
+.card h3{font-family:var(--serif);font-weight:700;font-size:clamp(19px,2vw,25px);line-height:1.35;margin:0 0 10px;letter-spacing:-.01em}
+.card p{margin:0;font-size:13.5px;line-height:1.8;color:var(--muted)}
+.card .tagline{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin-bottom:12px}
+
+/* mini danmaku demo inside card */
+.mini-dm{position:relative;height:52px;margin-top:18px;overflow:hidden;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.mini-dm .m{position:absolute;left:100%;white-space:nowrap;font-size:10.5px;font-weight:600;color:#fff;
+  padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+  animation:fly 8s linear infinite}
+
+/* ============ DANMAKU TABS SECTION ============ */
+.dm-section{border-top:1px solid var(--line)}
+.dm-grid{display:grid;grid-template-columns:.9fr 1.1fr;gap:clamp(28px,4vw,60px);align-items:start}
+.tabs{display:flex;flex-direction:column;gap:6px}
+.tab{
+  text-align:left;padding:20px 22px;border-radius:14px;border:1px solid transparent;
+  transition:background .4s,border-color .4s;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;
+}
+.tab:hover{background:rgba(255,255,255,.025)}
+.tab.active{background:rgba(255,255,255,.045);border-color:var(--line)}
+.tab .tt{font-family:var(--serif);font-weight:700;font-size:19px;margin-bottom:5px}
+.tab .td{font-size:12.5px;color:var(--muted);line-height:1.7;max-width:38ch}
+.tab .arrow{font-family:var(--mono);font-size:13px;color:var(--muted-2);transition:color .3s,transform .3s}
+.tab.active .arrow{color:var(--accent);transform:translateX(3px)}
+
+.panel-wrap{position:relative}
+.panel{
+  border:1px solid var(--line);border-radius:20px;overflow:hidden;
+  background:linear-gradient(180deg,#0e0e12,#0a0a0d);
+  box-shadow:0 40px 100px -50px rgba(0,0,0,.9);
+}
+.panel-top{display:flex;align-items:center;gap:8px;padding:13px 18px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
+.panel-top .d{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.16)}
+.panel-top .ttl{margin-left:8px;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+.tab-panel{display:none;padding:8px 20px 18px}
+.tab-panel.active{display:block;animation:fadeUp .5s var(--ease)}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 2px;border-bottom:1px solid rgba(255,255,255,.055)}
+.row:last-child{border-bottom:0}
+.row .lab{font-size:13.5px;color:var(--fg)}
+.row .sub{display:block;font-size:11px;color:var(--muted-2);margin-top:2px;line-height:1.5}
+
+.sw{width:42px;height:24px;border-radius:999px;background:rgba(255,255,255,.12);position:relative;flex-shrink:0;transition:background .35s;border:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .35s var(--ease)}
+.sw.on{background:var(--accent)}
+.sw.on::after{transform:translateX(18px)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg span{font-family:var(--mono);font-size:11px;padding:5px 10px;color:var(--muted);border-right:1px solid var(--line)}
+.seg span:last-child{border-right:0}
+.seg span.on{background:rgba(255,255,255,.1);color:var(--fg)}
+input[type=range].mini{-webkit-appearance:none;appearance:none;width:110px;height:2px;background:rgba(255,255,255,.18);border-radius:2px;outline:none}
+input[type=range].mini::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:#fff;cursor:pointer}
+input[type=range].mini::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#fff;cursor:pointer}
+.note{font-size:11.5px;color:var(--muted-2);padding:14px 2px 2px;line-height:1.7}
+.api{font-family:var(--mono);font-size:10.5px;color:var(--muted);background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:7px;padding:8px 10px;margin-top:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ============ QUALITY / COMPARE ============ */
+.q-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,4vw,54px);align-items:center}
+.cmp{position:relative;aspect-ratio:16/10;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#000;user-select:none}
+.cmp-layer{position:absolute;inset:0}
+.cmp-layer svg{width:100%;height:100%}
+.cmp-before{filter:blur(2.2px) saturate(.72) contrast(.92) brightness(.97)}
+.cmp-after{filter:saturate(1.14) contrast(1.08) brightness(1.03)}
+.cmp-range{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;z-index:8}
+.cmp-handle{position:absolute;top:0;bottom:0;width:2px;background:rgba(255,255,255,.92);z-index:6;transform:translateX(-1px);box-shadow:0 0 26px rgba(255,255,255,.4);pointer-events:none}
+.cmp-handle::after{content:"↔";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;
+  background:rgba(10,10,13,.86);border:1px solid rgba(255,255,255,.5);display:grid;place-items:center;font-size:15px;color:#fff;backdrop-filter:blur(6px)}
+.cmp-tag{position:absolute;top:14px;z-index:7;font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;
+  padding:5px 10px;border-radius:999px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.16);color:#fff;backdrop-filter:blur(6px)}
+.cmp-tag.l{left:14px}.cmp-tag.r{right:14px;color:var(--accent);border-color:rgba(182,241,187,.4)}
+.cmp-cap{position:absolute;left:0;right:0;bottom:0;z-index:6;padding:22px 16px 14px;background:linear-gradient(180deg,transparent,rgba(0,0,0,.78));font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:rgba(255,255,255,.7);text-align:center}
+
+.q-list{list-style:none;margin:24px 0 0;padding:0;display:grid;gap:16px}
+.q-list li{display:flex;gap:13px;font-size:14px;color:var(--muted);line-height:1.7}
+.q-list li b{color:var(--fg);font-weight:500;display:block;margin-bottom:2px;font-size:14.5px}
+.q-list .n{font-family:var(--mono);font-size:11px;color:var(--accent);padding-top:3px}
+
+/* ============ SPECS ============ */
+.spec-wrap{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,4vw,56px)}
+.spec-row{display:flex;align-items:baseline;justify-content:space-between;gap:20px;padding:15px 0;border-bottom:1px solid var(--line)}
+.spec-k{font-size:13.5px;color:var(--muted);flex-shrink:0}
+.spec-v{font-family:var(--mono);font-size:12.5px;color:var(--fg);text-align:right;word-break:break-all}
+.sha-box{grid-column:1/-1;margin-top:6px;border:1px solid var(--line);border-radius:14px;padding:18px 20px;background:rgba(255,255,255,.022);display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.sha-box .k{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--muted-2);text-transform:uppercase;margin-bottom:6px}
+.sha-box .v{font-family:var(--mono);font-size:11px;color:var(--muted);word-break:break-all;line-height:1.6;max-width:72ch}
+.copybtn{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;padding:8px 14px;border:1px solid var(--line-2);border-radius:8px;transition:background .3s,border-color .3s;white-space:nowrap}
+.copybtn:hover{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.4)}
+
+/* ============ DOWNLOAD ============ */
+.dl{border:1px solid var(--line);border-radius:26px;padding:clamp(30px,5vw,64px);position:relative;overflow:hidden;
+  background:
+    radial-gradient(700px 300px at 88% 6%, rgba(182,241,187,.14), transparent 62%),
+    radial-gradient(600px 300px at 4% 96%, rgba(90,120,255,.10), transparent 60%),
+    linear-gradient(180deg,#0d0d11,#08080b);
+}
+.dl h2{font-family:var(--serif);font-weight:900;font-size:clamp(30px,4.4vw,58px);line-height:1.1;letter-spacing:-.02em;margin:0 0 18px;max-width:16ch}
+.dl p{color:var(--muted);max-width:46ch;margin:0 0 30px;font-size:15px;line-height:1.85}
+.dl-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.dl-file{font-family:var(--mono);font-size:11px;color:var(--muted-2);margin-top:18px;letter-spacing:.02em}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:clamp(34px,5vw,52px);padding-top:clamp(28px,4vw,40px);border-top:1px solid var(--line)}
+.step .n{font-family:var(--mono);font-size:11px;color:var(--accent);letter-spacing:.14em;margin-bottom:10px}
+.step .t{font-size:14.5px;font-weight:500;margin-bottom:6px}
+.step .d{font-size:12.5px;color:var(--muted);line-height:1.75}
+
+/* ============ FAQ ============ */
+.faq{border-top:1px solid var(--line)}
+.faq-list{display:grid;grid-template-columns:1fr 1fr;gap:0 clamp(28px,5vw,64px)}
+details{border-bottom:1px solid var(--line);padding:20px 0}
+details summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:20px;font-size:15.5px;font-weight:500;color:var(--fg);transition:color .3s}
+details summary::-webkit-details-marker{display:none}
+details summary:hover{color:#fff}
+details summary::after{content:"+";font-family:var(--mono);font-size:18px;color:var(--muted-2);transition:transform .35s var(--ease),color .3s;line-height:1}
+details[open] summary::after{content:"−";color:var(--accent)}
+details p{font-size:13.5px;color:var(--muted);line-height:1.85;margin:12px 20px 2px 0}
+
+/* ============ FOOTER ============ */
+footer{border-top:1px solid var(--line);padding:44px 0 40px;margin-top:20px}
+.foot-top{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.foot-brand{display:flex;align-items:center;gap:12px}
+.foot-brand .mark{width:34px;height:34px;border-radius:9px;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--line-2)}
+.foot-brand .nm{font-family:var(--mono);font-size:14px;letter-spacing:.16em}
+.foot-brand .sub{font-family:var(--mono);font-size:10px;color:var(--muted-2);letter-spacing:.08em;margin-top:2px}
+.foot-links{display:flex;gap:24px;font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.foot-links a:hover{color:var(--fg)}
+.disclaimer{margin-top:28px;padding-top:22px;border-top:1px solid rgba(255,255,255,.05);font-size:11.5px;color:var(--muted-2);line-height:1.9;max-width:96ch}
+.disclaimer b{color:var(--muted);font-weight:500}
+
+/* ============ REVEAL ============ */
+.reveal{opacity:0;transform:translateY(28px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
+.reveal.in{opacity:1;transform:none}
+.reveal[data-d="1"]{transition-delay:.08s}
+.reveal[data-d="2"]{transition-delay:.16s}
+.reveal[data-d="3"]{transition-delay:.24s}
+
+/* ============ RESPONSIVE ============ */
+.hero-grid > *,.dm-grid > *,.q-grid > *,.spec-wrap > *{min-width:0}
+@media (max-width:1040px){
+  .hero-grid{grid-template-columns:1fr;gap:56px}
+  .stage{min-height:auto;margin-top:10px}
+  .device{width:min(300px,72vw)}
+  .fchip.cast{left:2%}.fchip.dm{right:2%}
+  .dm-grid,.q-grid,.spec-wrap{grid-template-columns:1fr}
+  .bento{grid-template-columns:repeat(4,1fr)}
+  .card,.card.lg,.card.sm,.card.third{grid-column:span 2}
+  .card.lg{grid-column:span 4}
+  .faq-list{grid-template-columns:1fr}
+}
+@media (max-width:860px){
+  .nav-links{display:none}
+  .nav-toggle{display:flex}
+  .nav .btn-sm{display:none}
+}
+@media (max-width:620px){
+  .wrap{width:calc(100% - 36px)}
+  .bento{grid-template-columns:1fr;gap:12px}
+  .card,.card.lg,.card.sm,.card.third{grid-column:span 1}
+  .card{min-height:auto}
+  .sec-head{grid-template-columns:1fr;gap:10px}
+  .sec-num{padding-top:0}
+  .steps{grid-template-columns:1fr;gap:24px}
+  .fchip{display:none}
+  .device{width:min(272px,78vw)}
+  .hero-meta{gap:8px 16px;font-size:10px}
+  .sha-box{flex-direction:column;align-items:flex-start}
+  .dl-file{font-size:10px;line-height:1.7}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+  .rise{opacity:1;transform:none}
+  .reveal{opacity:1;transform:none}
+  .dm,.mini-dm .m{display:none}
+  h1.hero-title em::after{transform:scaleX(1)}
+}
+</style>
+</head>
+<body>
+<noscript><style>.reveal{opacity:1!important;transform:none!important}.rise{opacity:1!important;transform:none!important}.dm,.mini-dm .m{display:none}</style></noscript>
+<a class="skip" href="#main">跳到主要内容</a>
+
+<!-- ===== NAV ===== -->
+<nav class="nav" id="nav">
+  <a class="brand" href="#top" aria-label="HYBOX 首页">
+    <span class="mark"><img src="assets/icon_round.png" alt="HYBOX 图标" width="30" height="30" /></span>
+    <span class="name">HYBOX</span>
+    <span class="ver">v2.8.6</span>
+  </a>
+  <div class="nav-links">
+    <a href="#features">功能</a>
+    <a href="#danmaku">弹幕</a>
+    <a href="#quality">画质</a>
+    <a href="#specs">规格</a>
+    <a href="#faq">问答</a>
+  </div>
+  <div class="nav-right">
+    <a class="btn btn-primary btn-sm" href="#download">下载 APK</a>
+    <button class="nav-toggle" id="navToggle" aria-label="打开菜单" aria-expanded="false"><span></span></button>
+  </div>
+</nav>
+<div class="mobile-menu" id="mobileMenu">
+  <a href="#features">功能特性</a>
+  <a href="#danmaku">弹幕引擎</a>
+  <a href="#quality">画质增强</a>
+  <a href="#specs">应用规格</a>
+  <a href="#faq">常见问题</a>
+  <a class="btn btn-primary" href="#download">下载 APK · 28.9 MB</a>
+</div>
+
+<main id="main">
+<span id="top"></span>
+
+<!-- ===== HERO ===== -->
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <div class="eyebrow rise" style="--d:.05s">
+        <span class="dot"></span> 开源影视播放器 <span class="sep"></span> Android
+      </div>
+      <h1 class="hero-title">
+        <span class="rise" style="--d:.12s">把弹幕，</span>
+        <span class="l2 rise" style="--d:.2s"><em>带回大屏。</em></span>
+      </h1>
+      <p class="hero-sub rise" style="--d:.3s">
+        HYBOX 是一个克制的黑盒子。它把<b>原生弹幕</b>、<b>Anime4K 实时超分</b>、
+        <b>DLNA 投屏</b>与<b>多音轨字幕</b>收进同一个播放器——让一个人看片，
+        也像坐在一整座影院里。
+      </p>
+      <div class="hero-cta rise" style="--d:.38s">
+        <a class="btn btn-primary" href="#download">
+          下载 APK · 28.9 MB
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
+        </a>
+        <a class="btn btn-ghost" href="#features">看看它能做什么</a>
+      </div>
+      <div class="hero-meta rise" style="--d:.46s">
+        <span>Android 7.0+</span><i></i>
+        <span>arm64-v8a</span><i></i>
+        <span>Media3 内核</span><i></i>
+        <span>20+ 聚合站点</span>
+      </div>
+    </div>
+
+    <!-- device -->
+    <div class="stage rise" style="--d:.34s">
+      <div class="device" id="device">
+        <div class="screen">
+          <div class="notch"></div>
+
+          <div class="video">
+            <div class="v-top">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+              <span class="r">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h9"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.6"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18"/></svg>
+              </span>
+            </div>
+            <div class="dm-layer" id="dmLayer" aria-hidden="true"></div>
+          </div>
+
+          <div class="info">
+            <div class="i-line">
+              <span class="ep-badge">08</span>
+              <span class="i-title">第 08 集</span>
+              <span class="i-right">线路 1/3 · 1080P</span>
+            </div>
+            <div class="i-sub">硬解码 · 弹幕 1,204 条 · 音轨 2</div>
+          </div>
+
+          <div class="prog">
+            <div class="pbar"><i></i></div>
+            <div class="times"><span>12:34</span><span>45:00</span></div>
+          </div>
+
+          <div class="ctrls">
+            <span class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4v16l10-8z"/><path d="M19 5v14"/></svg>
+            <span class="grow"></span>
+            <span class="rate">1.0×</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+            <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.9 8.9 0 0 1-3.8-.9L3 21l1.9-4.9A8.4 8.4 0 0 1 4 11.5a8.5 8.5 0 0 1 8.5-8.5A8.5 8.5 0 0 1 21 11.5Z"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+          </div>
+
+          <div class="lines">
+            <span class="lb">线路</span><b class="cur">独家 A</b><b>备用 ①</b><b>备用 ④</b>
+          </div>
+
+          <div class="eps">
+            <div class="eps-h"><b>选集</b><span>共 24 集</span></div>
+            <div class="eps-g">
+              <span>01</span><span>02</span><span>03</span><span>04</span>
+              <span>05</span><span>06</span><span>07</span><span class="cur">08</span>
+              <span>09</span><span>10</span><span>11</span><span>12</span>
+              <span>13</span><span>14</span><span>15</span><span>16</span>
+            </div>
+          </div>
+
+          <div class="desc">弹幕在播放器里逐条飞过，字号、透明度、行数与合并规则都能单独调；切线路、换源、投屏都不用退出当前进度。</div>
+        </div>
+      </div>
+      <div class="figcap">FIG. 01 — 播放器 · 弹幕 · 线路切换</div>
+    </div>
+  </div>
+</header>
+
+<!-- ===== MARQUEE ===== -->
+<div class="marquee" aria-hidden="true">
+  <div class="marquee-track" id="marqueeTrack">
+    <span>原生弹幕</span><span>在线弹幕</span><span>弹幕 API</span><span>Anime4K 超分</span><span>电视直播 · 节目单</span><span>二十+ 站点聚合</span>
+    <span>Media3 内核</span><span>DLNA 投屏</span><span>多音轨</span><span>在线字幕</span>
+    <span>电视直播</span><span>倍速手势</span><span>主题定制</span><span>多源切换</span>
+  </div>
+</div>
+
+<!-- ===== FEATURES ===== -->
+<section class="sec" id="features">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">01 / 功能</div>
+      <div>
+        <h2>一个播放器，<br /><span class="thin">该有的它都有。</span></h2>
+        <p>从解码到弹幕，从投屏到字幕，HYBOX 把观影链路上的每一环都做进了同一块屏幕里。没有多余的花活，只有你真正会用到的东西。</p>
+      </div>
+    </div>
+
+    <div class="bento">
+      <article class="card lg reveal">
+        <span class="idx">01</span>
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.9 8.9 0 0 1-3.8-.9L3 21l1.9-4.9A8.4 8.4 0 0 1 4 11.5a8.5 8.5 0 0 1 8.5-8.5A8.5 8.5 0 0 1 21 11.5Z"/><path d="M8 10h8M8 14h5" stroke-linecap="round"/></svg></div>
+        <div class="tagline">Danmaku Engine</div>
+        <h3>弹幕，是主角</h3>
+        <p>聚合平台原生、在线接口与自定义弹幕 API 三类来源。字号、透明度、行数与滚动速度随手可调，重复与滚动弹幕自动合并——屏幕热闹，但不杂乱。</p>
+        <div class="mini-dm" id="miniDm" aria-hidden="true"></div>
+      </article>
+
+      <article class="card sm reveal" data-d="1">
+        <span class="idx">02</span>
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 7V5a1 1 0 0 1 1-1h2M20 7V5a1 1 0 0 0-1-1h-2M4 17v2a1 1 0 0 0 1 1h2M20 17v2a1 1 0 0 1-1 1h-2"/><path d="M9 9h6v6H9z" stroke-linejoin="round"/></svg></div>
+        <h3>Anime4K 超分</h3>
+        <p>内置 Anime4K 着色器链，逐帧实时增强，低码率片源也能纹理清晰。</p>
+      </article>
+
+      <article class="card third reveal">
+        <span class="idx">03</span>
+        <div class="ic"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="m9 8 5 2.5L9 13z" stroke-linejoin="round"/></svg></div>
+        <h3>DLNA 投屏</h3>
+        <p>同一个局域网，一碰即投。手机当遥控器，客厅电视当幕布。</p>
+      </article>
+
+      <article class="card third reveal" data-d="1">
+        <span class="idx">04</span>
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 12h4l2 6 4-14 2 8h6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <h3>Media3 内核</h3>
+        <p>硬解优先、软解兜底，多源之间无感切换，卡顿与黑屏更少。</p>
+      </article>
+
+      <article class="card third reveal" data-d="2">
+        <span class="idx">05</span>
+        <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h10M7 11h6" stroke-linecap="round"/></svg></div>
+        <h3>字幕与音轨</h3>
+        <p>内置与外挂字幕、在线搜索、样式与延时微调；音轨视轨随手切换。</p>
+      </article>
+
+      <article class="card reveal">
+        <span class="idx">06</span>
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 8l7-5 7 5M5 16l7 5 7-5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <h3>手势与倍速</h3>
+        <p>双击快进、左侧上下滑调亮度、右侧调音量，长按直接 2× 起飞。所有手势都能按习惯关掉。</p>
+      </article>
+
+      <article class="card reveal" data-d="1">
+        <span class="idx">07</span>
+        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1" stroke-linecap="round"/></svg></div>
+        <h3>主题与外观</h3>
+        <p>深色、浅色与自定义主题色，播放页、列表页与字体密度都能调成你顺手的样子。</p>
+      </article>
+
+      <article class="card reveal">
+        <div class="ic"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="13" rx="2.4"/><path d="M8 21h8M12 18v3" stroke-linecap="round"/></svg></div>
+        <div class="tagline">Live TV · EPG</div>
+        <h3>电视直播，<br />带节目单</h3>
+        <p>央视频道、地方台与自建直播源统一成频道墙。EPG 节目单直接标出当前节目与进度，切台、看回放都不用退出全屏。</p>
+      </article>
+
+      <article class="card reveal" data-d="1">
+        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4.5 4.5" stroke-linecap="round"/></svg></div>
+        <div class="tagline">Multi-Source</div>
+        <h3>二十多个站点，<br />一次搜完</h3>
+        <p>内置站点列表按 4K / 秒播 / 直播 / 短剧分组，一次搜索跨站比对结果。同一部片自动汇总多条线路，失效就换下一条。</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ===== DANMAKU TABS ===== -->
+<section class="sec dm-section" id="danmaku">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">02 / 弹幕</div>
+      <div>
+        <h2>不是加个开关，<br /><span class="thin">是一整套弹幕系统。</span></h2>
+        <p>从来源到渲染，HYBOX 的弹幕可以细调到每一条。下面这些设置，在播放页里都能实时生效。</p>
+      </div>
+    </div>
+
+    <div class="dm-grid">
+      <div class="tabs reveal" role="tablist" aria-label="弹幕设置分类">
+        <button class="tab active" role="tab" aria-selected="true" data-tab="p-display" id="tab-display" aria-controls="p-display">
+          <div><div class="tt">显示</div><div class="td">字号、透明度、行数与滚动速度，找到最舒服的密度。</div></div>
+          <span class="arrow">→</span>
+        </button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="p-source" id="tab-source" aria-controls="p-source">
+          <div><div class="tt">来源</div><div class="td">平台原生、在线弹幕与自定义 API，自由组合。</div></div>
+          <span class="arrow">→</span>
+        </button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="p-merge" id="tab-merge" aria-controls="p-merge">
+          <div><div class="tt">合并与屏蔽</div><div class="td">合并重复与滚动弹幕，屏蔽剧透和广告。</div></div>
+          <span class="arrow">→</span>
+        </button>
+      </div>
+
+      <div class="panel-wrap reveal" data-d="1">
+        <div class="panel">
+          <div class="panel-top">
+            <span class="d"></span><span class="d"></span><span class="d"></span>
+            <span class="ttl">弹幕设置 / LUMEN PLAYER</span>
+          </div>
+
+          <div class="tab-panel active" id="p-display" role="tabpanel" aria-labelledby="tab-display">
+            <div class="row"><div><span class="lab">弹幕总开关</span><span class="sub">关闭后所有弹幕来源均不生效</span></div><button class="sw on" aria-label="弹幕总开关"></button></div>
+            <div class="row"><span class="lab">字号</span><div class="seg"><span>小</span><span class="on">中</span><span>大</span></div></div>
+            <div class="row"><span class="lab">不透明度</span><input class="mini" type="range" min="20" max="100" value="72" aria-label="弹幕不透明度" /></div>
+            <div class="row"><span class="lab">显示行数</span><div class="seg"><span>4</span><span class="on">6</span><span>8</span><span>10</span></div></div>
+            <div class="row"><span class="lab">滚动速度</span><input class="mini" type="range" min="1" max="10" value="6" aria-label="弹幕滚动速度" /></div>
+            <div class="note">提示：弹幕字号与行数会随屏幕尺寸自动适配，投屏到大屏时建议放大一档。</div>
+          </div>
+
+          <div class="tab-panel" id="p-source" role="tabpanel" aria-labelledby="tab-source">
+            <div class="row"><div><span class="lab">平台原生弹幕</span><span class="sub">来自片源平台自带的弹幕库</span></div><button class="sw on" aria-label="平台原生弹幕"></button></div>
+            <div class="row"><div><span class="lab">在线弹幕</span><span class="sub">按剧名与集数自动匹配候选</span></div><button class="sw on" aria-label="在线弹幕"></button></div>
+            <div class="row"><div><span class="lab">自定义弹幕 API</span><span class="sub">接入你自己的弹幕接口</span></div><button class="sw on" aria-label="自定义弹幕 API"></button></div>
+            <div class="api">https://api.example.com/danmaku?ep={episode}&amp;id={id}</div>
+            <div class="note">三类来源可同时开启，重复内容会被自动合并；某一路失效时不会影响其它来源。</div>
+          </div>
+
+          <div class="tab-panel" id="p-merge" role="tabpanel" aria-labelledby="tab-merge">
+            <div class="row"><div><span class="lab">合并重复弹幕</span><span class="sub">同一秒内相同内容只显示一次</span></div><button class="sw on" aria-label="合并重复弹幕"></button></div>
+            <div class="row"><div><span class="lab">合并滚动弹幕</span><span class="sub">相近轨道自动并轨，减少堆叠</span></div><button class="sw on" aria-label="合并滚动弹幕"></button></div>
+            <div class="row"><div><span class="lab">顶部 / 底部弹幕</span><span class="sub">保留固定位置的强调型弹幕</span></div><button class="sw on" aria-label="顶部底部弹幕"></button></div>
+            <div class="row"><div><span class="lab">关键词屏蔽</span><span class="sub">命中即隐藏，支持正则</span></div><div class="seg"><span>剧透</span><span>广告</span><span class="on">自定义</span></div></div>
+            <div class="note">屏蔽规则保存在本地，切换片源后依然生效。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== QUALITY ===== -->
+<section class="sec" id="quality">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">03 / 画质</div>
+      <div>
+        <h2>老片源，<br /><span class="thin">也值得一块好屏幕。</span></h2>
+        <p>拖动中间的分割线，看看 Anime4K 实时超分能带来什么差别。</p>
+      </div>
+    </div>
+
+    <div class="q-grid">
+      <div class="cmp reveal" id="cmp">
+        <div class="cmp-layer cmp-after" aria-hidden="true">
+          <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <linearGradient id="sky2" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#2b4b64"/><stop offset=".45" stop-color="#17293b"/><stop offset=".78" stop-color="#0a121b"/><stop offset="1" stop-color="#04070b"/>
+              </linearGradient>
+              <radialGradient id="moon2" cx=".42" cy=".38" r=".62">
+                <stop offset="0" stop-color="#f7f4e8"/><stop offset=".55" stop-color="#cfc8b2"/><stop offset="1" stop-color="#8f8b7c"/>
+              </radialGradient>
+              <linearGradient id="mtn2" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#0b141c"/><stop offset="1" stop-color="#030608"/>
+              </linearGradient>
+            </defs>
+            <rect width="800" height="500" fill="url(#sky2)"/>
+            <g fill="#fff" opacity=".75">
+              <circle cx="70" cy="70" r="1.6"/><circle cx="150" cy="46" r="1.1"/><circle cx="240" cy="90" r="1.9"/>
+              <circle cx="330" cy="40" r="1"/><circle cx="470" cy="72" r="1.5"/><circle cx="560" cy="38" r="1.1"/>
+              <circle cx="660" cy="86" r="1.7"/><circle cx="740" cy="50" r="1"/><circle cx="110" cy="150" r="1.2"/>
+              <circle cx="290" cy="140" r="1"/><circle cx="620" cy="150" r="1.3"/><circle cx="700" cy="120" r="1"/>
+            </g>
+            <circle cx="565" cy="140" r="58" fill="url(#moon2)"/>
+            <circle cx="565" cy="140" r="82" fill="none" stroke="#fff8e2" stroke-opacity=".14" stroke-width="10"/>
+            <path d="M0 330 L120 250 L215 320 L320 214 L430 314 L530 246 L640 320 L730 268 L800 316 L800 500 L0 500 Z" fill="url(#mtn2)"/>
+            <path d="M0 396 L130 336 L250 392 L360 330 L480 396 L610 344 L740 398 L800 372 L800 500 L0 500 Z" fill="#04050c"/>
+            <rect y="440" width="800" height="60" fill="#03040a"/>
+            <g opacity=".55" stroke="#9fb0ff" stroke-width="1" fill="none">
+              <path d="M470 300 q40 -18 84 0"/><path d="M486 314 q30 -12 58 0"/>
+            </g>
+          </svg>
+        </div>
+        <div class="cmp-layer cmp-before" id="cmpBefore" aria-hidden="true">
+          <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <linearGradient id="skyB" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#2b4b64"/><stop offset=".45" stop-color="#17293b"/><stop offset=".78" stop-color="#0a121b"/><stop offset="1" stop-color="#04070b"/>
+              </linearGradient>
+              <radialGradient id="moonB" cx=".42" cy=".38" r=".62">
+                <stop offset="0" stop-color="#f7f4e8"/><stop offset=".55" stop-color="#cfc8b2"/><stop offset="1" stop-color="#8f8b7c"/>
+              </radialGradient>
+              <linearGradient id="mtnB" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#0b141c"/><stop offset="1" stop-color="#030608"/>
+              </linearGradient>
+            </defs>
+            <rect width="800" height="500" fill="url(#skyB)"/>
+            <g fill="#fff" opacity=".75">
+              <circle cx="70" cy="70" r="1.6"/><circle cx="150" cy="46" r="1.1"/><circle cx="240" cy="90" r="1.9"/>
+              <circle cx="330" cy="40" r="1"/><circle cx="470" cy="72" r="1.5"/><circle cx="560" cy="38" r="1.1"/>
+              <circle cx="660" cy="86" r="1.7"/><circle cx="740" cy="50" r="1"/><circle cx="110" cy="150" r="1.2"/>
+              <circle cx="290" cy="140" r="1"/><circle cx="620" cy="150" r="1.3"/><circle cx="700" cy="120" r="1"/>
+            </g>
+            <circle cx="565" cy="140" r="58" fill="url(#moonB)"/>
+            <circle cx="565" cy="140" r="82" fill="none" stroke="#fff8e2" stroke-opacity=".14" stroke-width="10"/>
+            <path d="M0 330 L120 250 L215 320 L320 214 L430 314 L530 246 L640 320 L730 268 L800 316 L800 500 L0 500 Z" fill="url(#mtnB)"/>
+            <path d="M0 396 L130 336 L250 392 L360 330 L480 396 L610 344 L740 398 L800 372 L800 500 L0 500 Z" fill="#04050c"/>
+            <rect y="440" width="800" height="60" fill="#03040a"/>
+            <g opacity=".55" stroke="#9fb0ff" stroke-width="1" fill="none">
+              <path d="M470 300 q40 -18 84 0"/><path d="M486 314 q30 -12 58 0"/>
+            </g>
+          </svg>
+        </div>
+        <span class="cmp-tag l">原片</span>
+        <span class="cmp-tag r">Anime4K</span>
+        <div class="cmp-handle" id="cmpHandle" style="left:52%"></div>
+        <input class="cmp-range" id="cmpRange" type="range" min="0" max="100" value="52" aria-label="画质对比分割线" />
+        <div class="cmp-cap">拖动对比 · 同一帧 · 实时超分</div>
+      </div>
+
+      <div class="reveal" data-d="1">
+        <ul class="q-list">
+          <li><span class="n">/ 01</span><div><b>逐帧实时处理</b>基于 Anime4K 的 GLSL 着色器链，在播放时逐帧增强，不需要先转码、不占存储。</div></li>
+          <li><span class="n">/ 02</span><div><b>线条更锐，噪点更少</b>针对动画与低码率片源优化，边缘更干净，暗部不糊成一片。</div></li>
+          <li><span class="n">/ 03</span><div><b>随时开关</b>性能吃紧时可以一键关闭；老设备也能流畅播放，不必为画质牺牲帧率。</div></li>
+          <li><span class="n">/ 04</span><div><b>与弹幕共存</b>超分只作用于视频层，弹幕依旧清晰锐利，不会被一并涂抹。</div></li>
+        </ul>
+        <a class="btn btn-ghost" href="#download" style="margin-top:28px">亲自试一帧
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SPECS ===== -->
+<section class="sec" id="specs" style="border-top:1px solid var(--line)">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">04 / 规格</div>
+      <div>
+        <h2>清清楚楚，<br /><span class="thin">再决定装不装。</span></h2>
+        <p>这一版是 v2.8.6 的 64 位构建。安装前可以先核对下面的信息。</p>
+      </div>
+    </div>
+
+    <div class="spec-wrap">
+      <div class="reveal">
+        <div class="spec-row"><span class="spec-k">应用名称</span><span class="spec-v">HYBOX</span></div>
+        <div class="spec-row"><span class="spec-k">版本</span><span class="spec-v">2.8.6</span></div>
+        <div class="spec-row"><span class="spec-k">包名</span><span class="spec-v">com.github.tvbox.osc</span></div>
+        <div class="spec-row"><span class="spec-k">安装包大小</span><span class="spec-v">28.9 MB</span></div>
+      </div>
+      <div class="reveal" data-d="1">
+        <div class="spec-row"><span class="spec-k">系统要求</span><span class="spec-v">Android 7.0 及以上</span></div>
+        <div class="spec-row"><span class="spec-k">CPU 架构</span><span class="spec-v">arm64-v8a（64 位）</span></div>
+        <div class="spec-row"><span class="spec-k">播放内核</span><span class="spec-v">Media3 / ExoPlayer</span></div>
+        <div class="spec-row"><span class="spec-k">画质增强</span><span class="spec-v">Anime4K（GLSL）</span></div>
+      </div>
+      <div class="sha-box reveal">
+        <div>
+          <div class="k">SHA-256 校验值</div>
+          <div class="v" id="shaText">1ed67a88c9e9079af98720b3dd85d4c6408af9f83aef6fd499c9962d94ba72aa</div>
+        </div>
+        <button class="copybtn" id="copySha" type="button">复制校验值</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== DOWNLOAD ===== -->
+<section class="sec" id="download">
+  <div class="wrap">
+    <div class="dl reveal">
+      <div class="sec-num" style="margin-bottom:20px">05 / 下载</div>
+      <h2>把它，<br />装进你的盒子。</h2>
+      <p>下载 APK 后直接安装即可。首次安装需要在系统设置里允许「安装未知应用」——这只是 Android 的常规提示。</p>
+      <div class="dl-actions">
+        <a class="btn btn-primary" href="download/HYBOX_v2.8.6_arm64.apk" download="HYBOX_v2.8.6_arm64.apk">
+          下载 APK
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
+        </a>
+        <a class="btn btn-ghost" href="#specs">先看规格</a>
+      </div>
+      <div class="dl-file">HYBOX_v2.8.6_arm64.apk · 28.9 MB · arm64-v8a · Android 7.0+</div>
+
+      <div class="steps">
+        <div class="step"><div class="n">STEP 01</div><div class="t">下载安装包</div><div class="d">点击上方按钮，保存到手机，然后在文件管理里打开它。</div></div>
+        <div class="step"><div class="n">STEP 02</div><div class="t">允许安装</div><div class="d">若被系统拦截，前往「设置 → 应用 → 特殊权限」允许安装未知应用。</div></div>
+        <div class="step"><div class="n">STEP 03</div><div class="t">按需添加订阅</div><div class="d">装好即可用，内置了默认内容源；想换源或加自己的订阅，再去配置管理里添加。</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== FAQ ===== -->
+<section class="sec faq" id="faq">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">06 / 问答</div>
+      <div>
+        <h2>你可能想问的。</h2>
+      </div>
+    </div>
+    <div class="faq-list">
+      <details class="reveal"><summary>HYBOX 需要付费吗？</summary><p>应用本身免费且开源，不收取任何费用。它只是一个播放器，不附带、也不销售任何影音内容。</p></details>
+      <details class="reveal" data-d="1"><summary>支持哪些设备？</summary><p>Android 7.0 及以上的 arm64 设备，包括手机、平板与电视盒子。这一版仅提供 64 位安装包。</p></details>
+      <details class="reveal"><summary>弹幕从哪里来？</summary><p>支持三类来源：片源平台的原生弹幕、按剧集自动匹配的在线弹幕，以及你自己填写的弹幕 API。可以同时开启，重复内容会自动合并。</p></details>
+      <details class="reveal" data-d="1"><summary>怎么投屏到电视？</summary><p>让手机与电视处于同一局域网，电视端开启 DLNA，或安装 HYBOX 后打开投屏，然后在播放页点击投屏图标搜索设备即可。</p></details>
+      <details class="reveal"><summary>安装时提示「未知来源」怎么办？</summary><p>这是 Android 对非应用商店安装包的默认保护。在系统设置中允许当前文件管理器或浏览器安装应用，再重新点击安装包即可。</p></details>
+      <details class="reveal" data-d="1"><summary>如何确认安装包没被改过？</summary><p>把本站提供的 SHA-256 校验值与文件实际值比对，一致即说明文件完整、未被篡改。</p></details>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ===== FOOTER ===== -->
+<footer>
+  <div class="wrap">
+    <div class="foot-top">
+      <div class="foot-brand">
+        <span class="mark"><img src="assets/icon_round.png" alt="" width="34" height="34" /></span>
+        <div>
+          <div class="nm">HYBOX</div>
+          <div class="sub">v2.8.6 · OPEN SOURCE PLAYER</div>
+        </div>
+      </div>
+      <div class="foot-links">
+        <a href="#features">功能</a>
+        <a href="#danmaku">弹幕</a>
+        <a href="#quality">画质</a>
+        <a href="#specs">规格</a>
+        <a href="#download">下载</a>
+      </div>
+    </div>
+    <p class="disclaimer">
+      <b>免责声明：</b>HYBOX 是一款开源媒体播放器，本身不提供、不托管、不分发任何影视内容。播放内容取决于你自行导入的配置与片源，请确保其来源合法。请支持正版，遵守你所在地区的法律法规。本站仅用于介绍该应用的播放能力。
+    </p>
+  </div>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* nav scroll state */
+  var nav = document.getElementById("nav");
+  function onScroll(){ nav.classList.toggle("scrolled", window.scrollY > 12); }
+  onScroll(); window.addEventListener("scroll", onScroll, {passive:true});
+
+  /* mobile menu */
+  var toggle = document.getElementById("navToggle");
+  var menu = document.getElementById("mobileMenu");
+  toggle.addEventListener("click", function(){
+    var open = menu.classList.toggle("open");
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    toggle.setAttribute("aria-label", open ? "关闭菜单" : "打开菜单");
+  });
+  menu.querySelectorAll("a").forEach(function(a){
+    a.addEventListener("click", function(){ menu.classList.remove("open"); toggle.setAttribute("aria-expanded","false"); });
+  });
+
+  /* reveal on scroll */
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); }
+    });
+  }, {threshold:.12, rootMargin:"0px 0px -8% 0px"});
+  document.querySelectorAll(".reveal").forEach(function(el){ io.observe(el); });
+
+  /* tabs */
+  var tabs = document.querySelectorAll(".tab");
+  tabs.forEach(function(btn){
+    btn.addEventListener("click", function(){
+      tabs.forEach(function(b){ b.classList.toggle("active", b === btn); b.setAttribute("aria-selected", b === btn ? "true":"false"); });
+      document.querySelectorAll(".tab-panel").forEach(function(p){
+        p.classList.toggle("active", p.id === btn.dataset.tab);
+      });
+    });
+  });
+
+  /* toggles (visual demo) */
+  document.querySelectorAll(".sw").forEach(function(s){
+    s.addEventListener("click", function(){
+      var on = s.classList.toggle("on");
+      s.setAttribute("aria-pressed", on ? "true":"false");
+    });
+  });
+
+  /* compare slider */
+  var range = document.getElementById("cmpRange");
+  var before = document.getElementById("cmpBefore");
+  var handle = document.getElementById("cmpHandle");
+  function sync(v){
+    before.style.clipPath = "inset(0 " + (100 - v) + "% 0 0)";
+    handle.style.left = v + "%";
+  }
+  range.addEventListener("input", function(){ sync(+range.value); });
+  sync(+range.value);
+
+  /* copy sha */
+  var sha = "1ed67a88c9e9079af98720b3dd85d4c6408af9f83aef6fd499c9962d94ba72aa";
+  var copyBtn = document.getElementById("copySha");
+  copyBtn.addEventListener("click", function(){
+    var done = function(){
+      var t = copyBtn.textContent;
+      copyBtn.textContent = "已复制";
+      setTimeout(function(){ copyBtn.textContent = t; }, 1600);
+    };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(sha).then(done).catch(done);
+    } else {
+      var ta = document.createElement("textarea");
+      ta.value = sha; document.body.appendChild(ta); ta.select();
+      try{ document.execCommand("copy"); }catch(e){}
+      document.body.removeChild(ta); done();
+    }
+  });
+
+  /* marquee duplication for seamless loop */
+  var track = document.getElementById("marqueeTrack");
+  if(track){ track.innerHTML += track.innerHTML; }
+
+  /* danmaku: fixed pool with infinite loops — always populated, never grows */
+  var texts = ["这段配乐绝了","前方高能","哈哈哈哈","名场面","泪目了","爷青回","画质好顶","投屏真香","二刷打卡","这里真有彩蛋","Anime4K 启动","弹幕护体","ED 别走","这镜头值一个奖","细节拉满","已截图"];
+  var colors = ["#ff5c7a","#5ac8ff","#ffd166","#a99bff","#4de3a2","#ffffff"];
+  function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+  var ti = Math.floor(Math.random()*texts.length);
+  function nextText(){ ti = (ti + 1 + Math.floor(Math.random()*3)) % texts.length; return texts[ti]; }
+
+  function seed(list, cls, count, minDur, maxDur, sizeBase){
+    if(!list) return;
+    var base = Math.min(sizeBase, Math.max(9.5, list.clientWidth * 0.038));
+    for(var i=0;i<count;i++){
+      var el = document.createElement("span");
+      el.className = cls;
+      el.textContent = nextText();
+      el.style.top = (4 + i*(68/count) + Math.random()*2) + "%";
+      var dur = minDur + Math.random()*(maxDur-minDur);
+      el.style.animationDuration = dur.toFixed(2) + "s";
+      el.style.animationDelay = "-" + (Math.random()*dur).toFixed(2) + "s";
+      el.style.setProperty("--travel", (list.clientWidth + 20) + "px");
+      el.style.fontSize = (base + Math.random()*1.2).toFixed(2) + "px";
+      var c = pick(colors);
+      el.style.color = c;
+      el.style.borderColor = c + "55";
+      list.appendChild(el);
+      el.addEventListener("animationiteration", function(){
+        this.textContent = nextText();
+        var nc = pick(colors);
+        this.style.color = nc;
+        this.style.borderColor = nc + "55";
+      });
+    }
+  }
+
+  if(!reduce){
+    var dmBox = document.getElementById("dmLayer");
+    var dmW = dmBox ? dmBox.clientWidth : 320;
+    seed(dmBox, "dm", dmW < 300 ? 4 : 6, 14, 22, dmW < 300 ? 8.5 : 9);
+    seed(document.getElementById("miniDm"), "m", 3, 7, 11, 10.5);
+  }
+
+  var rT;
+  window.addEventListener("resize", function(){
+    clearTimeout(rT);
+    rT = setTimeout(function(){
+      document.querySelectorAll(".dm, .m").forEach(function(el){
+        if(el.parentNode) el.style.setProperty("--travel", (el.parentNode.clientWidth + 20) + "px");
+      });
+    }, 180);
+  });
+
+  /* smooth anchor offset for fixed nav */
+  document.querySelectorAll('a[href^="#"]').forEach(function(a){
+    a.addEventListener("click", function(e){
+      var id = a.getAttribute("href");
+      if(id.length < 2) return;
+      var t = document.querySelector(id);
+      if(!t) return;
+      e.preventDefault();
+      var y = t.getBoundingClientRect().top + window.scrollY - 70;
+      window.scrollTo({top:y, behavior: reduce ? "auto" : "smooth"});
+    });
+  });
+})();
+</script>
+</body>
+</html>
