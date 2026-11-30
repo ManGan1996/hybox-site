@@ -16,7 +16,8 @@ OLD_VER="2.8.6"
 OLD_SHA="1ed67a88c9e9079af98720b3dd85d4c6408af9f83aef6fd499c9962d94ba72aa"
 
 APK_NAME="HYBOX_v${VER}_arm64.apk"
-APK_URL="https://gitee.com/hyin0315/hybox-release/releases/download/v${VER}/Hybox_v${VER}_Danmaku.apk"
+APK_URL_PRIMARY="https://github.com/ManGan1996/hybox-site/releases/download/v${VER}/Hybox_v${VER}_Danmaku.apk"
+APK_URL_FALLBACK="https://gitee.com/hyin0315/hybox-release/releases/download/v${VER}/Hybox_v${VER}_Danmaku.apk"
 APK_FILE="download/${APK_NAME}"
 
 # ---------------------------------------------------------------- 下载 APK
@@ -24,8 +25,9 @@ mkdir -p download
 rm -f "$APK_FILE"
 download_ok=0
 for attempt in 1 2 3; do
-  echo "[1/5] 下载 APK（第 ${attempt}/3 次）: ${APK_URL}"
-  if curl -fL --connect-timeout 20 --max-time 300 -o "$APK_FILE" "$APK_URL"; then
+  if [ "$attempt" -le 2 ]; then SRC="$APK_URL_PRIMARY"; else SRC="$APK_URL_FALLBACK"; fi
+  echo "[1/5] 下载 APK（第 ${attempt}/3 次）: ${SRC}"
+  if curl -fL --connect-timeout 20 --max-time 300 -o "$APK_FILE" "$SRC"; then
     download_ok=1
     break
   fi
