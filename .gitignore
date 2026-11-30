@@ -1,0 +1,7 @@
+# 构建产物与下载的 APK 不入库（构建时由 build.sh 从 Gitee Release 现拉）
+download/
+dist/
+
+# 系统临时文件
+.DS_Store
+*.log
